@@ -1,0 +1,141 @@
+version: "3.9"
+
+services:
+  # ─────────────────────────────────────────────
+  # PostgreSQL database
+  # ─────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: usdt-rate-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: usdt_rates
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d usdt_rates"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - usdt-rate-net
+
+  # ─────────────────────────────────────────────
+  # Jaeger (OpenTelemetry Backend & UI)
+  # ─────────────────────────────────────────────
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: usdt-rate-jaeger
+    user: root
+    restart: unless-stopped
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+      - SPAN_STORAGE_TYPE=badger
+      - BADGER_EPHEMERAL=false
+      - BADGER_DIRECTORY_VALUE=/badger/data
+      - BADGER_DIRECTORY_KEY=/badger/key
+    volumes:
+      - jaeger_badger_data:/badger
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+    networks:
+      - usdt-rate-net
+
+  # ─────────────────────────────────────────────
+  # Application (gRPC service)
+  # ─────────────────────────────────────────────
+  app:
+    build:
+      context: ..
+      dockerfile: build/Dockerfile
+    container_name: usdt-rate-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    environment:
+      GRPC_PORT: ":50051"
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: usdt_rates
+      DB_SSLMODE: disable
+      EXCHANGE_URL: "https://api.binance.com"
+      EXCHANGE_SYMBOL: "BTCUSDT"
+      EXCHANGE_LIMIT: "20"
+      EXCHANGE_TIMEOUT: "5s"
+      CALC_BID_N: "0"
+      CALC_BID_M: "5"
+      CALC_ASK_N: "0"
+      MIGRATION_PATH: "/app/migrations"
+      LOG_LEVEL: "info"
+      OTEL_ENDPOINT: "jaeger:4317"
+    ports:
+      - "50051:50051"
+      - "8080:8080"
+    networks:
+      - usdt-rate-net
+
+  # ─────────────────────────────────────────────
+  # Prometheus
+  # ─────────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: usdt-rate-prometheus
+    restart: unless-stopped
+    volumes:
+      - ../configs/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - usdt-rate-net
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+
+  # ─────────────────────────────────────────────
+  # Grafana
+  # ─────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: usdt-rate-grafana
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_AUTH_ANONYMOUS_ENABLED=false
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - usdt-rate-net
+
+volumes:
+  postgres_data:
+    driver: local
+  jaeger_badger_data:
+    driver: local
+  prometheus_data:
+    driver: local
+  grafana_data:
+    driver: local
+
+networks:
+  usdt-rate-net:
+    driver: bridge

@@ -1,0 +1,44 @@
+
+# ========== IDE & Editors ==========
+# GoLand / IntelliJ IDEA
+.idea/
+*.iws
+*.iml
+*.ipr
+out/
+
+# Emacs
+*~
+\#*\#
+.\#*
+
+# ========== OS ==========
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# ========== Docker ==========
+# Данные PostgreSQL из docker-compose volume
+/postgres-data/
+/data/
+*.log
+
+# ========== Logs ==========
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ========== Temporary ==========
+tmp/
+temp/
+.cache/
+*.tmp
+
+# ========== Make artifacts ==========
+.migrations-state
