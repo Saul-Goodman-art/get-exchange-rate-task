@@ -1,0 +1,33 @@
+version: "2"
+
+linters:
+  enable:
+    - govet
+    - errcheck
+    - staticcheck
+    - unused
+    - gocritic
+    - revive
+
+  settings:
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+
+  exclusions:
+    generated: lax
+    paths:
+      - ".*\\.pb\\.go$"
+      - ".*_test\\.go$"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  exclusions:
+    generated: lax
+    paths:
+      - ".*\\.pb\\.go$"
+      - ".*_test\\.go$"
